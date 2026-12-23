@@ -1,0 +1,75 @@
+<!DOCTYPE html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>主动式 Agent · 今日晨报</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1240px;padding:36px 4%;color:#152c50;background:#f3f6fb;font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+header,nav,footer{display:flex;gap:12px;align-items:center;flex-wrap:wrap}header{justify-content:space-between}h1,h2{margin:0}h2{font-size:19px}small,label{color:#617696}small{letter-spacing:1px}
+main{display:grid;grid-template-columns:1.25fr 1fr;gap:20px;margin:24px 0}section{padding:24px;border-radius:18px;background:white;border:1px solid #dee6f4;min-width:0}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}article{border-top:1px solid #e4eaf4;padding:14px 0;overflow-wrap:anywhere}
+span{background:#ddf6ef;color:#076554;padding:4px 10px;border-radius:8px;font-size:13px}
+button,a,input,select{border:1px solid #ccd8ea;padding:9px;border-radius:9px;background:white;color:#254776;font:inherit;max-width:100%;min-width:0}
+button,a{cursor:pointer;text-decoration:none}button:hover,a:hover{border-color:#2264ed}button:first-of-type{background:#2259cb;color:white}
+.grid{display:grid;grid-template-columns:1fr 125px 72px 3fr;gap:12px;align-items:center;padding:8px 0}input[type=number]{width:85px}#warn{color:#b13d20}
+@media(max-width:800px){main{grid-template-columns:1fr}.grid{grid-template-columns:1fr 1fr}section{padding:16px}}
+</style>
+<header><div><small>DAYBREAK　/　主动式 AGENT</small><h1>今日晨报</h1></div><nav><span id="mode"></span><a href="/flow.png" target="_blank">流程图 ↗</a><button id="scan">立即检查</button></nav></header>
+<div id="warn"></div><main><section><h2>结果与待办</h2><pre id="brief"></pre><a id="download" download="晨报.md">下载当前晨报 ↓</a></section><section><h2>事件与审批</h2><p id="list"></p></section></main>
+<section><h2>监测与执行策略</h2><p>数字越小越优先。自动执行会在满足条件后直接派发。每日上限按任务数计算。</p>
+<nav><label>晨报时间 <input id="morning" type="time"></label><label>扫描秒数 <input id="interval" type="number"></label><label>每日上限 <input id="daily_limit" type="number"></label><label><input type="checkbox" id="watch_vllm"> 监测 vLLM 最新正式版</label></nav>
+<div id="rules"></div><footer><button id="save">保存并检查</button><small>新策略对尚未派发的事件生效。更改任务后需重新确认。</small></footer></section>
+<script>
+const el=id=>document.getElementById(id),names={release:'框架更新',gap:'空闲补测',model:'新模型试跑',research:'技术探索'}
+let loaded=false
+async function refresh(){
+ const data=await (await fetch('/api')).json()
+ el('mode').textContent=data.live?'真实执行端':'演示环境 · 不占用 GPU'
+ el('warn').textContent=data.errors.join(' ')
+ el('brief').textContent=data.report
+ el('download').href='data:text/plain;charset=utf-8,'+encodeURIComponent(data.report)
+ el('list').replaceChildren()
+ for(const j of data.jobs.slice().reverse()){
+  const a=document.createElement('article')
+  const title=document.createElement('strong'),detail=document.createElement('div'),badge=document.createElement('span')
+  title.textContent=names[j.event.kind]+' · '+j.event.id
+  badge.textContent=j.state
+  detail.textContent=j.task+' '+(j.result||j.reason||'')
+  a.append(title,' ',badge,detail)
+  if(['待确认','仅通知'].includes(j.state)){
+   for(const action of j.state==='待确认'?['approve','ignore']:['ignore']){
+    const b=document.createElement('button')
+    b.textContent=action==='approve'?'批准执行':'忽略'
+    b.onclick=()=>post({key:j.key,event:j.event,task:j.task,action})
+    a.append(b)
+   }
+  }
+  el('list').append(a)
+ }
+ if(loaded)return
+ loaded=true
+ for(const k of ['morning','interval','daily_limit'])el(k).value=data.rules[k]
+ el('watch_vllm').checked=data.rules.watch_vllm
+ for(const [k,v] of Object.entries(data.rules.rules)){
+  const a=document.createElement('div')
+  a.className='grid';a.id=k
+  a.innerHTML='<b></b><select aria-label="执行方式"><option value="notify">仅通知</option><option value="ask">先询问</option><option value="auto">自动执行</option></select><input aria-label="优先级" type="number"><input aria-label="任务">'
+  a.children[0].textContent=names[k];a.children[1].value=v.mode;a.children[2].value=v.priority;a.children[3].value=v.task
+  el('rules').append(a)
+ }
+}
+async function post(body){
+ try{
+ const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+ const d=await r.json()
+ if(d.error)throw Error(d.error)
+ await refresh()
+ }catch(e){alert(e.message)}
+}
+el('scan').onclick=()=>post({})
+el('save').onclick=()=>{
+ const rules={watch_vllm:el('watch_vllm').checked,rules:{}}
+ for(const k of ['morning','interval','daily_limit'])rules[k]=el(k).value
+ for(const k of Object.keys(names)){
+ const c=el(k).children;rules.rules[k]={mode:c[1].value,priority:c[2].value,task:c[3].value}
+ }
+ post({rules})
+}
+refresh();setInterval(()=>refresh().catch(()=>el('warn').textContent='连接中断'),10000)
+</script></html>

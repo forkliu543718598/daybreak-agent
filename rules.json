@@ -1,0 +1,10 @@
+{
+  "morning":"08:30", "interval":300, "daily_limit":4,
+  "watch_vllm":false,
+  "rules":{
+    "release":{"mode":"ask","priority":2,"task":"用固定基线对比新版本，记录吞吐和错误率"},
+    "gap":{"mode":"auto","priority":3,"task":"空闲时补跑缺失用例"},
+    "model":{"mode":"auto","priority":1,"task":"兼容性检查通过后试跑一个小样本"},
+    "research":{"mode":"notify","priority":4,"task":"评估调优技术，设计对照实验"}
+  }
+}

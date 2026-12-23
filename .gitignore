@@ -1,0 +1,6 @@
+data/
+*.local.json
+nv_local.py
+__pycache__/
+.env*
+*.local.md

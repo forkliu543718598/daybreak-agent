@@ -1,0 +1,9 @@
+{
+  "idle":true, "free_gb":48, "work":["长上下文","并发推理"],
+  "events":[
+    {"kind":"release","id":"vLLM 示例版本"},
+    {"kind":"gap","id":"长上下文并发用例"},
+    {"kind":"model","id":"候选模型 A","needs_gb":32,"supported":true},
+    {"kind":"research","id":"分块预填充","tags":["长上下文"]}
+  ]
+}
