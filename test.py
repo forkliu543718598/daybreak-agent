@@ -53,6 +53,39 @@ class Test(unittest.TestCase):
         d.rules["daily_limit"]=1
         d.scan()
         self.assertEqual(sum(j["state"]=="演示完成" for j in d.jobs.values()),1)
+    def test_custom_schedule(self):
+        import datetime as dt
+        d=self.desk()
+        day=dt.datetime(2026,1,1,8,29)
+        base=dict(task="检查库存",name="库存",mode="notify",priority=1,source="timer")
+        d.rules["rules"]={"daily":dict(base,at="08:30",mode="ask"),"repeat":dict(base,minutes=30),
+                          "off":dict(base,enabled=False,at="08:30")}
+        d.scan(day)
+        self.assertEqual(len(d.jobs),1)
+        d.scan(day+dt.timedelta(minutes=1),False)
+        self.assertEqual(len(d.jobs),2)
+        d.scan(day+dt.timedelta(minutes=29))
+        self.assertEqual(len(d.jobs),2)
+        d.scan(day+dt.timedelta(minutes=30))
+        self.assertEqual(len(d.jobs),3)
+        j=next(j for j in d.jobs.values() if j["state"]=="待确认")
+        d.action(dict(j,action="approve"))
+        self.assertEqual(j["state"],"演示完成")
+
+    def test_event_schedule(self):
+        import datetime as dt
+        d=self.desk()
+        start=dt.datetime(2026,1,1,8,0)
+        d.rules["rules"]={"stock":dict(task="检查库存",name="库存",mode="notify",priority=1,source="event",minutes=30)}
+        d.scan(start)
+        feed=load("sample.json")
+        feed["events"].append({"kind":"stock","id":"item-42"})
+        Path("sample.json").write_text(json.dumps(feed))
+        d.scan(start+dt.timedelta(minutes=1))
+        self.assertFalse(d.jobs)
+        d.scan(start+dt.timedelta(minutes=30))
+        self.assertIn("stock/item-42",d.jobs)
+
     def test_live(self):
         server=HTTPServer(("127.0.0.1",0),Runner)
         self.addCleanup(server.server_close)
@@ -63,6 +96,7 @@ class Test(unittest.TestCase):
         def update():Path("events.local.json").write_text(json.dumps(feed))
         update()
         d=self.desk()
+        d.rules=load("rules.json")
         d.scan()
         self.assertFalse(Runner.calls)
         feed["timestamp"]=int(time.time())

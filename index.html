@@ -9,13 +9,17 @@ button,a,input,select{border:1px solid #ccd8ea;padding:9px;border-radius:9px;bac
 button,a{cursor:pointer;text-decoration:none}button:hover,a:hover{border-color:#2264ed}button:first-of-type{background:#2259cb;color:white}
 .grid{display:grid;grid-template-columns:1fr 125px 72px 3fr;gap:12px;align-items:center;padding:8px 0}input[type=number]{width:85px}#warn{color:#b13d20}
 @media(max-width:800px){main{grid-template-columns:1fr}.grid{grid-template-columns:1fr 1fr}section{padding:16px}}
+.card{margin:16px 0;padding:16px;background:#f6f9fe;border-radius:14px;border:1px solid #dae6f8}.card label{display:grid;font-size:13px;gap:5px}.card nav{align-items:end;margin:8px 0}.wide{flex:1;min-width:170px}.card button{background:white;color:#85404d}.card input,.card select{font-size:15px}.card [hidden]{display:none}details{margin:18px 0}summary{cursor:pointer;color:#234d9d}
 </style>
-<header><div><small>DAYBREAK　/　主动式 AGENT</small><h1>今日晨报</h1></div><nav><span id="mode"></span><a href="/flow.png" target="_blank">流程图 ↗</a><button id="scan">立即检查</button></nav></header>
-<div id="warn"></div><main><section><h2>结果与待办</h2><pre id="brief"></pre><a id="download" download="晨报.md">下载当前晨报 ↓</a></section><section><h2>事件与审批</h2><p id="list"></p></section></main>
-<section><h2>监测与执行策略</h2><p>数字越小越优先。自动执行会在满足条件后直接派发。每日上限按任务数计算。</p>
-<nav><label>晨报时间 <input id="morning" type="time"></label><label>扫描秒数 <input id="interval" type="number"></label><label>每日上限 <input id="daily_limit" type="number"></label><label><input type="checkbox" id="watch_vllm"> 监测 vLLM 最新正式版</label></nav>
-<div id="rules"></div><footer><button id="save">保存并检查</button><small>新策略对尚未派发的事件生效。更改任务后需重新确认。</small></footer></section>
-<script>
+<header><div><small>DAYBREAK　/　主动式 AGENT</small><h1>主动式 Agent</h1></div><nav><span id="mode"></span><a href="/flow.png" target="_blank">流程图 ↗</a><button id="scan">立即检查</button></nav></header>
+<div id="warn"></div>
+<section><header><h2>我的任务</h2><button id="add">＋ 新建任务</button></header>
+<p>自己定义检测内容和时间。定时任务到点生成，事件任务仅在检测到对应数据后触发。</p><div id="mine"></div>
+<details><summary>可选示例 · 四种评测场景</summary><p>以下是演示模板，可分别关闭。自定义任务不依赖这些示例。</p><div id="rules"></div></details>
+<h2>全局设置</h2><p>数字越小越优先。自动执行会在满足条件后直接派发。每日上限按任务数计算。</p>
+<nav><label>晨报时间 <input id="morning" type="time"></label><label>默认扫描间隔 · 秒 <input id="interval" type="number"></label><label>每日上限 <input id="daily_limit" type="number"></label><label><input type="checkbox" id="watch_vllm"> 监测 vLLM 最新正式版</label></nav>
+<footer style="margin-top:18px"><button id="save">保存并检查</button><small>新策略对尚未派发的事件生效。更改任务后需重新确认。</small></footer></section>
+<main><section><h2>今日晨报 · 结果与待办</h2><pre id="brief"></pre><a id="download" download="晨报.md">下载当前晨报 ↓</a></section><section><h2>事件与审批</h2><p id="list"></p></section></main><script>
 const el=id=>document.getElementById(id),names={release:'框架更新',gap:'空闲补测',model:'新模型试跑',research:'技术探索'}
 let loaded=false
 async function refresh(){
@@ -28,7 +32,7 @@ async function refresh(){
  for(const j of data.jobs.slice().reverse()){
   const a=document.createElement('article')
   const title=document.createElement('strong'),detail=document.createElement('div'),badge=document.createElement('span')
-  title.textContent=names[j.event.kind]+' · '+j.event.id
+  title.textContent=(j.name&&j.name!==j.event.kind?j.name:names[j.event.kind]||j.event.kind)+' · '+j.event.id
   badge.textContent=j.state
   detail.textContent=j.task+' '+(j.result||j.reason||'')
   a.append(title,' ',badge,detail)
@@ -46,28 +50,69 @@ async function refresh(){
  loaded=true
  for(const k of ['morning','interval','daily_limit'])el(k).value=data.rules[k]
  el('watch_vllm').checked=data.rules.watch_vllm
- for(const [k,v] of Object.entries(data.rules.rules)){
-  const a=document.createElement('div')
-  a.className='grid';a.id=k
-  a.innerHTML='<b></b><select aria-label="执行方式"><option value="notify">仅通知</option><option value="ask">先询问</option><option value="auto">自动执行</option></select><input aria-label="优先级" type="number"><input aria-label="任务">'
-  a.children[0].textContent=names[k];a.children[1].value=v.mode;a.children[2].value=v.priority;a.children[3].value=v.task
-  el('rules').append(a)
- }
+ for(const [k,v] of Object.entries(data.rules.rules))card(k,v)
 }
+function card(k,v){
+ const a=document.createElement('div'),sample=Object.hasOwn(names,k)
+ a.className='card';a.dataset.key=k
+ a.innerHTML=`<nav><label class="wide">任务名称<input data-k="name" placeholder="例如 每日库存提醒"></label>
+ <label>触发方式<select data-k="source"><option value="timer">按时生成</option><option value="event">检测事件</option></select></label>
+ <label>检测频率<select data-k="freq"><option value="daily">每天</option><option value="repeat">每隔几分钟</option><option value="default">默认扫描间隔</option></select></label>
+ <label>检测时间<input type="time" data-k="at"></label><label>间隔分钟<input type="number" min="1" max="1440" data-k="minutes"></label>
+ <label>启用<input type="checkbox" data-k="enabled"></label></nav>
+ <nav><label class="wide">要做什么<input data-k="task" placeholder="写下任务内容和期望结果"></label>
+ <label>执行方式<select data-k="mode"><option value="notify">仅通知</option><option value="ask">先询问</option><option value="auto">自动执行</option></select></label>
+ <label>优先级<input type="number" min="1" max="99" data-k="priority"></label></nav>
+ <small></small>`
+ const f=key=>a.querySelector('[data-k="'+key+'"]')
+ for(const key of ['name','source','task','at','minutes','mode','priority'])f(key).value=v[key]??({name:names[k]||'',source:'event',minutes:30,at:'08:30'}[key]||'')
+ f('enabled').checked=v.enabled!==false
+ f('freq').value=v.at?'daily':v.minutes?'repeat':'default'
+ f('source').disabled=sample
+ function update(){
+  const timer=f('source').value==='timer'
+  f('freq').options[2].disabled=timer
+  if(timer&&f('freq').value==='default')f('freq').value='daily'
+  f('at').parentNode.hidden=f('freq').value!=='daily'
+  f('minutes').parentNode.hidden=f('freq').value!=='repeat'
+  a.querySelector('small').textContent=timer?'按本机时间触发，每个时段生成一次。':'采集器事件标识 kind = '+k+'　'
+ }
+ f('source').onchange=f('freq').onchange=update;update()
+ if(!sample){
+  const remove=document.createElement('button')
+  remove.textContent='移除任务';remove.onclick=()=>a.remove();a.append(remove)
+ }
+ el(sample?'rules':'mine').append(a)
+ return f('name')
+}
+el('add').onclick=()=>card('task_'+crypto.randomUUID(),{source:'timer',task:'',at:'08:30',mode:'notify',priority:5}).focus()
 async function post(body){
  try{
  const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
  const d=await r.json()
  if(d.error)throw Error(d.error)
  await refresh()
+ if(body.rules)el("save").textContent="已保存 · 再次保存"
  }catch(e){alert(e.message)}
 }
+el('mine').addEventListener('input',()=>el('save').textContent='保存并检查')
 el('scan').onclick=()=>post({})
 el('save').onclick=()=>{
  const rules={watch_vllm:el('watch_vllm').checked,rules:{}}
  for(const k of ['morning','interval','daily_limit'])rules[k]=el(k).value
- for(const k of Object.keys(names)){
- const c=el(k).children;rules.rules[k]={mode:c[1].value,priority:c[2].value,task:c[3].value}
+ for(const a of document.querySelectorAll('.card')){
+  const f=k=>a.querySelector('[data-k="'+k+'"]')
+  const v={enabled:f('enabled').checked}
+  for(const key of ['name','task','mode','source','priority'])v[key]=f(key).value.trim()
+  if(f('freq').value==='daily'){
+   if(!f('at').value)return alert('请设置检测时间')
+   v.at=f('at').value
+  }
+  if(f('freq').value==='repeat'){
+   v.minutes=Number(f('minutes').value)
+   if(!v.minutes)return alert('请设置检测间隔')
+  }
+  rules.rules[a.dataset.key]=v
  }
  post({rules})
 }
